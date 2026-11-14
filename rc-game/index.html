@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#8fbf6a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>RC-banan</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="panel timing">
+      <div class="lap" id="lapTime">0:00.00</div>
+      <div class="row"><span>Bäst</span><b id="bestTime">–</b></div>
+      <div class="row"><span>Senast</span><b id="lastTime">–</b></div>
+      <div class="delta" id="delta"></div>
+    </div>
+    <div class="panel weather">
+      <div class="now"><span id="wIcon">☀️</span><b id="wLabel">Sol</b></div>
+      <div class="row"><span>Grepp</span><b id="grip">100 %</b></div>
+      <div class="row"><span>Sen</span><b id="wNext">–</b></div>
+    </div>
+    <div class="buttons">
+      <button id="btnGarage" aria-label="Garage">🔧</button>
+      <button id="btnReset" aria-label="Ställ tillbaka bilen">↺</button>
+      <button id="btnSound" aria-label="Ljud">🔊</button>
+    </div>
+    <div class="speed"><b id="speed">0</b><span>km/h</span></div>
+    <div class="hint" id="touchHint"><span>▲ gas<br>▼ broms</span><span>◀ styr ▶</span></div>
+  </div>
+
+  <div class="stick" id="stickThr"><i></i></div>
+  <div class="stick" id="stickSteer"><i></i></div>
+  <div id="toast"></div>
+
+  <div id="menu" class="overlay">
+    <div class="card">
+      <p class="kicker">Jonsered · 1/10 off-road</p>
+      <h1>RC-banan</h1>
+      <p class="sub">XRAY XB2 · väder som växlar · kör mot din egen spökbil</p>
+      <p class="best" id="menuBest"></p>
+      <button class="primary" id="btnStart">Kör</button>
+      <button class="secondary" id="btnMenuGarage">Garage</button>
+      <p class="keys">
+        <span class="desk">Piltangenter eller WASD · R ställer tillbaka bilen · G garage</span>
+        <span class="mob">Vänster tumme: gas och broms · Höger tumme: styrning</span>
+      </p>
+    </div>
+  </div>
+
+  <div id="garage" class="overlay hidden">
+    <div class="card wide">
+      <div class="ghead">
+        <div>
+          <p class="kicker">Mekbordet</p>
+          <h2>XRAY XB2</h2>
+          <p class="sub" id="garageCond"></p>
+        </div>
+        <canvas id="garageCar"></canvas>
+      </div>
+      <div id="setupList"></div>
+      <div class="gfoot">
+        <button class="secondary" id="btnDefault">Grundsetup</button>
+        <button class="primary" id="btnGarageClose">Ut på banan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/track.js"></script>
+  <script src="js/car.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
