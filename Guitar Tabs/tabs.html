@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gitarrtabbar</title>
+<style>
+:root{color-scheme:light;--ink:#1d2226;--mute:#5f6a72;--line:#cfd5d8;--desk:#e6eaeb;--panel:#f7f9f9;--acc:#0b6b62;--sel:#bfe6df}
+*{box-sizing:border-box}
+body{margin:0;background:var(--desk);color:var(--ink);font:14px/1.4 system-ui,"Segoe UI",sans-serif}
+button,select,input{font:inherit;color:inherit}
+#bar{position:sticky;top:0;z-index:2;background:var(--panel);border-bottom:1px solid var(--line);padding:8px 12px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:980px;margin:0 auto 6px}
+.row:last-child{margin-bottom:0}
+.row .gap{width:10px}
+#bar button,#bar select,#bar input{height:32px;border:1px solid var(--line);border-radius:5px;background:#fff;padding:0 9px}
+#bar button{cursor:pointer}
+#bar button:hover{border-color:var(--acc)}
+#bar button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+#keys button{min-width:32px;padding:0 5px;font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#cname{width:92px}#cfing{width:130px;font-family:ui-monospace,Consolas,monospace}
+#songs{max-width:200px}#pattern{max-width:190px}
+#msg{color:var(--mute);font-size:13px}
+#sheet{background:#fff;max-width:778px;margin:20px auto;padding:30px;min-height:70vh}
+#sheet input{border:0;background:none;width:100%;padding:0;border-radius:2px}
+#sheet input:hover{background:#eef4f3}
+#title{font-size:26px;font-weight:650;line-height:1.2}
+#artist{color:var(--mute);font-size:15px}
+#meta{font-size:13px;margin:6px 0 14px}
+#chords{display:flex;flex-wrap:wrap;gap:4px 12px;margin-bottom:10px}
+.sec{margin-top:14px}
+.sec .name{font-weight:650;font-size:15px;margin-left:14px;width:calc(100% - 14px)!important}
+.bars{display:flex;flex-wrap:wrap;padding-left:14px;position:relative}
+.names{position:absolute;left:0;top:0}
+svg{display:block}
+svg text{font-family:system-ui,"Segoe UI",sans-serif;fill:#111}
+.b{cursor:pointer;margin-bottom:8px;touch-action:manipulation}
+.b .bg{fill:#fff}.b .cur{fill:var(--sel)}.b .act{fill:#f0f7f6}
+#help{max-width:778px;margin:0 auto 40px;padding:0 30px;color:var(--mute);font-size:13px}
+kbd{font:12px ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:3px;padding:0 4px;background:#fff}
+@media(max-width:600px){#sheet{padding:16px 8px;margin:8px 0}#help{padding:0 12px}#bar{padding:6px;position:static}#keys{position:fixed;bottom:0;left:0;right:0;margin:0;padding:6px;background:var(--panel);border-top:1px solid var(--line);z-index:3}body{padding-bottom:170px}}
+@page{size:A4;margin:12mm}
+@media print{
+ body{background:#fff;padding:0}#bar,#help,.hl{display:none!important}.b .bg{fill:#fff!important}
+ #sheet{margin:0;padding:0;max-width:none;width:718px;min-height:0}
+ #sheet input::placeholder{color:transparent}
+ .b,#chords svg{break-inside:avoid}.sec .name{break-after:avoid}
+ .empty{display:none}
+}
+</style>
+</head>
+<body>
+<div id="bar" inert>
+ <div class="row">
+  <select id="songs" aria-label="Låt"></select>
+  <button data-a="new">Ny låt</button><button data-a="delSong">Ta bort låt</button>
+  <button data-a="export">Exportera</button><button data-a="import">Importera</button>
+  <input type="file" id="file" accept=".json" hidden>
+  <span class="gap"></span>
+  <select id="tuning" aria-label="Stämning"></select>
+  <label>Capo <select id="capo"></select></label>
+  <button class="pri" data-a="print">Skriv ut / PDF</button>
+ </div>
+ <div class="row">
+  <input id="cname" list="clist" placeholder="Ackord" aria-label="Ackord" autocomplete="off"><datalist id="clist"></datalist>
+  <input id="cfing" placeholder="Grepp, x32010" aria-label="Grepp från låg E till hög e" autocomplete="off">
+  <button data-a="strum">Anslag</button><button data-a="name">Bara namn</button><button data-a="unchord">Ta bort ackord</button>
+  <span class="gap"></span>
+  <select id="pattern" aria-label="Plockmönster"></select>
+  <button data-a="pick">Plocka</button><button data-a="savePat">Spara takt som mönster</button>
+ </div>
+ <div class="row">
+  <select id="type" aria-label="Taktart"></select>
+  <button data-a="addBar">+ Takt</button><button data-a="dupBar">Dubblera takt</button><button data-a="delBar">Ta bort takt</button>
+  <button data-a="addSec">+ Del</button><button data-a="dupSec">Dubblera del</button><button data-a="delSec">Ta bort del</button>
+  <button data-a="undo">Ångra</button><span id="msg" role="status"></span>
+ </div>
+ <div class="row" id="keys"></div>
+</div>
+<main id="sheet" inert>
+ <input id="title" placeholder="Titel" aria-label="Titel"><input id="artist" placeholder="Artist" aria-label="Artist">
+ <div id="meta"></div><div id="chords"></div><div id="secs"></div>
+</main>
+<p id="help">
+ <kbd>pilar</kbd> flytta, <kbd>0–24</kbd> band, <kbd>h</kbd> hammer-on, <kbd>p</kbd> pull-off, <kbd>/</kbd> <kbd>\</kbd> slide, <kbd>b</kbd> bend, <kbd>r</kbd> release, <kbd>~</kbd> vibrato, <kbd>x</kbd> dämpad.
+ Skriv 5h7 i samma ruta för en hel fras. <kbd>c</kbd> ackordfältet, <kbd>Enter</kbd> ny takt, <kbd>Ctrl C</kbd>/<kbd>V</kbd> kopiera och klistra in takt, <kbd>Ctrl Z</kbd> ångra.
+ Låtarna sparas i den här webbläsaren. Exportera för backup.
+</p>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sixteen=['','e','&','a'];
+const TYPES={
+ '4/4-8':{label:'4/4 åttondelar',n:8,row:4,beat:2,sub:['','&']},
+ '4/4-16':{label:'4/4 sextondelar',n:16,row:2,beat:4,sub:sixteen},
+ '4/4-12':{label:'4/4 trioler',n:12,row:3,beat:3,sub:['','·','·']},
+ '3/4-6':{label:'3/4 åttondelar',n:6,row:4,beat:2,sub:['','&']},
+ '3/4-12':{label:'3/4 sextondelar',n:12,row:3,beat:4,sub:sixteen},
+ '6/8-6':{label:'6/8',n:6,row:4,beat:1,sub:['']}
+};
+const TUNINGS={'Standard':'E A D G B E','Halvt steg ner':'Eb Ab Db Gb Bb Eb','Helt steg ner':'D G C F A D','Drop D':'D A D G B E','DADGAD':'D A D G A D','Open G':'D G D G B D','Open D':'D A D F# A D'};
+const SHAPED=['Standard','Halvt steg ner','Helt steg ner'];
+// Patterns: per step, B = bass, b = alternate bass, 1-6 = string (1 = high e)
+const PATTERNS={'Arpeggio':'B 3 2 3 1 3 2 3','Upp och ner':'B b 3 2 1 2 3 b','Rullande':'B 3 2 1 B 3 2 1','Travis':'B - b 2 B 3 b 1','Travis med nyp':'B1 - b 2 B 3 b 2','Nyp och plock':'B123 - 3 2 B123 - 3 2','P-i-m-a-m-i (6)':'B 3 2 1 2 3'};
+const OPEN={C:'x32010',D:'xx0232',E:'022100',F:'133211',G:'320003',A:'x02220',B:'x24442',Am:'x02210',Dm:'xx0231',Em:'022000',C7:'x32310',D7:'xx0212',E7:'020100',G7:'320001',A7:'x02020',B7:'x21202',Cmaj7:'x32000',Dmaj7:'xx0222',Fmaj7:'xx3210',Gmaj7:'320002',Dm7:'xx0211',Cadd9:'x32030',Dsus2:'xx0230',Dsus4:'xx0233',Gsus4:'330013',Esus4:'022200','C/G':'332010','C/B':'x22010','D/F#':'2x0232','G/B':'x20003','Am/G':'302210','F/C':'x33211'};
+const LIB=(()=>{const R=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],o={};
+ const S={'':['022100','x02220'],m:['022000','x02210'],7:['020100','x02020'],m7:['020000','x02010'],maj7:['021100','x02120'],sus4:['022200','x02230'],sus2:[null,'x02200']};
+ R.forEach((r,i)=>{for(const q in S){const e=(i+8)%12,a=(i+3)%12,useE=S[q][0]&&e<=a,f=useE?e:a;
+  o[r+q]=[...S[q][useE?0:1]].map(c=>c==='x'?'x':String(+c+f));}});
+ for(const k in OPEN)o[k]=[...OPEN[k]];
+ [['C#','Db'],['D#','Eb'],['F#','Gb'],['G#','Ab'],['A#','Bb']].forEach(([s,b])=>{for(const q in S)o[b+q]=o[s+q]});
+ return o})();
+function parseFing(t){t=t.trim().toLowerCase();if(!t)return null;
+ const a=/[\s-]/.test(t)?t.split(/[\s-]+/):[...t];
+ return a.length===6&&a.every(x=>x==='x'||(/^\d{1,2}$/.test(x)&&+x<=24))&&a.some(x=>x!=='x')?a:null}
+const showFing=a=>a.some(x=>x.length>1)?a.join('-'):a.join('');
+
+const col=()=>({s:['','','','','',''],c:''});
+const bar=t=>({t,cols:Array.from({length:TYPES[t].n},col)});
+const newSong=()=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:'',artist:'',tuning:'Standard',capo:0,chords:{},secs:[{name:'Intro',bars:[bar('4/4-8'),bar('4/4-8')]}]});
+function clean(o){ // normalise stored or imported data
+ const str=(v,n)=>typeof v==='string'?v.slice(0,n):'',s=newSong();
+ if(!o||!Array.isArray(o.secs))throw Error('format');
+ if(typeof o.id==='string')s.id=o.id;
+ s.title=str(o.title,200);s.artist=str(o.artist,200);
+ if(Object.hasOwn(TUNINGS,o.tuning))s.tuning=o.tuning;
+ if(Number.isInteger(o.capo)&&o.capo>=0&&o.capo<=12)s.capo=o.capo;
+ for(const k in o.chords||{}){const f=Array.isArray(o.chords[k])&&parseFing(o.chords[k].join('-'));if(f)s.chords[k.slice(0,12)]=f}
+ const secs=o.secs.map(x=>({name:str(x.name,100),bars:(x.bars||[]).filter(b=>Object.hasOwn(TYPES,b.t)).map(b=>{const r=bar(b.t);
+  r.cols.forEach((c,i)=>{const q=(b.cols||[])[i];if(q){c.c=str(q.c,12);c.s=c.s.map((_,j)=>str((q.s||[])[j],6))}});return r})})).filter(x=>x.bars.length);
+ if(secs.length)s.secs=secs;
+ return s}
+
+let songs=[],pats={},song,cur={s:0,b:0,c:0,r:5},undo=[],clip=null,lastKey=0;
+const say=t=>{$('msg').textContent=t};
+// IndexedDB, not localStorage: Chromium can return empty localStorage right after reloading a file:// page
+let db=null;
+const openDb=()=>new Promise((ok,no)=>{const q=indexedDB.open('gitarrtabbar',1);q.onupgradeneeded=()=>q.result.createObjectStore('state');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+const readDb=d=>new Promise((ok,no)=>{const q=d.transaction('state').objectStore('state').get('all');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+const warn=()=>say('Kunde inte spara i webbläsaren. Exportera låten.');
+function save(){if(!db)return warn();
+ try{const t=db.transaction('state','readwrite');t.objectStore('state').put({songs,current:song.id,patterns:pats},'all');t.onabort=warn;t.commit()}catch{warn()}}
+async function boot(){
+ let d=null;
+ try{const c=await openDb();d=await readDb(c);db=c}catch{say('Webbläsarens lagring går inte att läsa. Ändringar sparas inte, exportera låten.')}
+ for(const x of d?.songs||[]){try{songs.push(clean(x))}catch{}}
+ pats=d?.patterns||{};
+ if(!songs.length)songs.push(newSong());
+ song=songs.find(x=>x.id===d?.current)||songs[0];
+ lists();render();$('bar').inert=$('sheet').inert=false}
+function snap(){undo.push(JSON.stringify(song));if(undo.length>200)undo.shift()}
+function change(f){snap();f();save();render()}
+const S=()=>song.secs[cur.s],B=()=>S().bars[cur.b],C=()=>B().cols[cur.c];
+function fix(){cur.s=Math.min(cur.s,song.secs.length-1);cur.b=Math.min(cur.b,S().bars.length-1);cur.c=Math.min(cur.c,B().cols.length-1)}
+
+const Y=r=>26+r*12,H=106;
+function drawBar(b,si,bi,last){
+ const T=TYPES[b.t],W=704/T.row,m=6,w=(W-m*2)/T.n,x=i=>m+w*(i+.5),on=cur.s===si&&cur.b===bi;
+ let h=`<svg class="b" data-s="${si}" data-b="${bi}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+ if(on)h+=`<rect class="hl act" width="${W}" height="${H}"/><rect class="hl cur" x="${m+w*cur.c}" y="${Y(cur.r)-6}" width="${w}" height="12" rx="2"/>`;
+ for(let r=0;r<6;r++)h+=`<path d="M0 ${Y(r)}H${W}" stroke="#8a9196" stroke-width=".8"/>`;
+ h+=`<path d="M0 ${Y(0)}V${Y(5)}M${W} ${Y(0)}V${Y(5)}" stroke="#222" stroke-width="1.8"/>`;
+ if(last)h+=`<path d="M${W-1.5} ${Y(0)}V${Y(5)}" stroke="#222" stroke-width="3"/>`;
+ b.cols.forEach((c,i)=>{
+  if(c.c)h+=`<text x="${x(i)-4}" y="13" font-size="12" font-weight="700">${esc(c.c)}</text>`;
+  c.s.forEach((v,r)=>{if(!v)return;const fs=Math.min(11.5,(w+3)/(v.length*.6)),tw=v.length*fs*.58+2,sel=on&&cur.c===i&&cur.r===r;
+   h+=`<rect x="${x(i)-tw/2}" y="${Y(r)-5}" width="${tw}" height="10" class="bg${sel?' cur':on?' act':''}"/><text x="${x(i)}" y="${Y(r)+fs*.36}" font-size="${fs}" font-weight="600" text-anchor="middle">${esc(v)}</text>`});
+  const k=i%T.beat;h+=`<text x="${x(i)}" y="100" font-size="8" text-anchor="middle" style="fill:#7a8389">${k?T.sub[k]:i/T.beat+1}</text>`});
+ return h+'</svg>'}
+function drawChord(n,f){
+ const nums=f.filter(x=>x!=='x'&&+x>0).map(Number),max=Math.max(0,...nums),base=max<=4?1:Math.min(...nums),rows=Math.max(4,max-base+1),g=9,k=11,x0=14,y0=26;
+ let h=`<svg width="68" height="${y0+rows*k+4}" role="img" aria-label="${esc(n)} ${showFing(f)}"><text x="${x0+22}" y="11" font-size="12" font-weight="700" text-anchor="middle">${esc(n)}</text>`;
+ for(let i=0;i<6;i++)h+=`<path d="M${x0+i*g} ${y0}v${rows*k}" stroke="#555" stroke-width=".8"/>`;
+ for(let i=0;i<=rows;i++)h+=`<path d="M${x0} ${y0+i*k}h45" stroke="#555" stroke-width="${i===0&&base===1?2.5:.8}"/>`;
+ if(base>1)h+=`<text x="${x0-4}" y="${y0+9}" font-size="9" text-anchor="end">${base}</text>`;
+ f.forEach((v,i)=>{const x=x0+i*g;h+=v==='x'||v==='0'?`<text x="${x}" y="${y0-4}" font-size="8" text-anchor="middle">${v==='x'?'×':'○'}</text>`:`<circle cx="${x}" cy="${y0+(+v-base+.5)*k}" r="3.6" fill="#111"/>`});
+ return h+'</svg>'}
+const libOK=()=>SHAPED.includes(song.tuning);
+const fingOf=n=>Object.hasOwn(song.chords,n)?song.chords[n]:libOK()&&Object.hasOwn(LIB,n)?LIB[n]:null;
+
+function render(){
+ fix();
+ $('songs').innerHTML=songs.map(x=>`<option value="${esc(x.id)}">${esc(x.title||'Namnlös')}</option>`).join('');$('songs').value=song.id;
+ $('tuning').value=song.tuning;$('capo').value=song.capo;$('type').value=B().t;
+ if(document.activeElement!==$('title'))$('title').value=song.title;
+ if(document.activeElement!==$('artist'))$('artist').value=song.artist;
+ $('meta').textContent=`Stämning: ${song.tuning==='Standard'?'standard':song.tuning} (${TUNINGS[song.tuning]})`+(song.capo?`, capo ${song.capo}`:'');
+ const used=[...new Set(song.secs.flatMap(s=>s.bars.flatMap(b=>b.cols.map(c=>c.c))).filter(Boolean))];
+ $('chords').innerHTML=used.map(n=>{const f=fingOf(n);return f?drawChord(n,f):''}).join('');
+ const names=TUNINGS[song.tuning].split(' ').reverse();names[0]=names[0].toLowerCase();
+ $('secs').innerHTML=song.secs.map((s,i)=>`<section class="sec"><input class="name${s.name?'':' empty'}" data-s="${i}" value="${esc(s.name)}" placeholder="Del, t.ex. Vers" aria-label="Namn på del"><div class="bars"><svg class="names" width="14" height="${H}">${names.map((n,r)=>`<text x="0" y="${Y(r)+3}" font-size="8.5">${n}</text>`).join('')}</svg>${s.bars.map((b,j)=>drawBar(b,i,j,i===song.secs.length-1&&j===s.bars.length-1)).join('')}</div></section>`).join('');
+ document.title=[song.artist,song.title].filter(Boolean).join(' - ')||'Gitarrtabbar'}
+function lists(){
+ $('pattern').innerHTML=Object.keys(PATTERNS).map(k=>`<option value="s:${esc(k)}">${esc(k)}</option>`).join('')+Object.keys(pats).map(k=>`<option value="u:${esc(k)}">${esc(k)} (egen)</option>`).join('')}
+
+function type(ch){
+ const v=C().s[cur.r],now=Date.now();let n;
+ if(/\d/.test(ch)){const m=v.match(/\d+$/),fresh=now-lastKey<1000;
+  if(v&&!m&&v!=='x')n=v+ch;else if(m&&fresh&&+m[0]>0&&+(m[0]+ch)<=24)n=v+ch;else n=ch;
+ }else n=ch==='x'?'x':v==='x'?ch:v+ch;
+ if(n.length>6)return;
+ lastKey=now;change(()=>{C().s[cur.r]=n})}
+function step(d){lastKey=0;let c=cur.c+d;
+ if(c>=0&&c<B().cols.length)cur.c=c;
+ else if(d>0){if(cur.b<S().bars.length-1){cur.b++;cur.c=0}else if(cur.s<song.secs.length-1){cur.s++;cur.b=0;cur.c=0}}
+ else if(cur.b>0){cur.b--;cur.c=B().cols.length-1}else if(cur.s>0){cur.s--;cur.b=S().bars.length-1;cur.c=B().cols.length-1}
+ render()}
+function seen(){document.querySelector(`.b[data-s="${cur.s}"][data-b="${cur.b}"]`)?.scrollIntoView({block:'nearest'})}
+
+function chord(mode){
+ let n=$('cname').value.trim().slice(0,12);if(!n)return say('Skriv ett ackord först.');
+ n=n[0].toUpperCase()+n.slice(1);
+ const raw=$('cfing').value.trim(),f=raw?parseFing(raw):fingOf(n);
+ if(raw&&!f)return say('Greppet ska ha 6 strängar från låg E, t.ex. x32010 eller x-10-12-12-11-10.');
+ if(!f&&mode!=='name')return say(`Hittar inte ${n} för den här stämningen. Fyll i greppet.`);
+ const strings=f&&[...f].reverse(); // index 0 = high e
+ change(()=>{
+  if(f&&JSON.stringify(f)!==JSON.stringify(fingOf(n)))song.chords[n]=f;
+  C().c=n;
+  if(mode==='strum')C().s=strings.map(v=>v==='x'?'':v);
+  if(mode==='pick'){
+   const id=$('pattern').value,p=(id[0]==='u'?pats:PATTERNS)[id.slice(2)].split(' ');
+   let bass=5;while(strings[bass]==='x')bass--;
+   let alt=bass-1;while(alt>0&&strings[alt]==='x')alt--;if(alt<0)alt=bass;
+   for(let i=cur.c;i<B().cols.length;i++){const c=B().cols[i];c.s=['','','','','',''];if(i>cur.c)c.c='';
+    for(const t of p[i%p.length]){if(t==='-')continue;const r=t==='B'?bass:t==='b'?alt:+t-1;if(strings[r]!=='x')c.s[r]=strings[r]}}
+   if(cur.b<S().bars.length-1){cur.b++;cur.c=0}}
+ });say('')}
+const copy=o=>JSON.parse(JSON.stringify(o));
+const hasNotes=b=>b.cols.some(c=>c.c||c.s.some(Boolean));
+const A={
+ new(){song=newSong();songs.push(song);undo=[];cur={s:0,b:0,c:0,r:5};save();render();$('title').focus()},
+ delSong(){if(!confirm(`Ta bort "${song.title||'Namnlös'}"? Det går inte att ångra.`))return;songs=songs.filter(x=>x!==song);if(!songs.length)songs.push(newSong());song=songs[0];undo=[];cur={s:0,b:0,c:0,r:5};save();render()},
+ export(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({songs,patterns:pats},null,1)],{type:'application/json'}));a.download='gitarrtabbar.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);say('Alla låtar exporterade.')},
+ import(){$('file').click()},
+ print(){window.print()},
+ strum(){chord('strum')},name(){chord('name')},pick(){chord('pick')},
+ unchord(){change(()=>{C().c=''})},
+ savePat(){let bass=-1;B().cols.forEach(c=>c.s.forEach((v,r)=>{if(v&&r>bass)bass=r}));
+  if(bass<0)return say('Takten är tom.');
+  const n=prompt('Namn på mönstret:');if(!n||!n.trim())return;
+  pats[n.trim()]=B().cols.map(c=>c.s.map((v,r)=>v?(r===bass?'B':r+1):'').join('')||'-').join(' ');save();lists();$('pattern').value='u:'+n.trim();say('Mönstret sparat.')},
+ addBar(){change(()=>{S().bars.splice(++cur.b,0,bar(S().bars[cur.b-1].t));cur.c=0});seen()},
+ dupBar(){change(()=>{S().bars.splice(cur.b+1,0,copy(B()));cur.b++});seen()},
+ delBar(){if(S().bars.length===1)return song.secs.length>1?A.delSec():change(()=>{S().bars[0]=bar(B().t)});change(()=>{S().bars.splice(cur.b,1)})},
+ addSec(){change(()=>{const t=B().t;song.secs.splice(++cur.s,0,{name:'',bars:[bar(t),bar(t)]});cur.b=cur.c=0});document.querySelector(`.name[data-s="${cur.s}"]`).focus()},
+ dupSec(){change(()=>{song.secs.splice(cur.s+1,0,copy(S()));cur.s++;cur.b=cur.c=0});seen()},
+ delSec(){if(song.secs.length===1)return say('Låten måste ha minst en del.');change(()=>{song.secs.splice(cur.s,1);cur.b=cur.c=0})},
+ undo(){if(!undo.length)return say('Inget att ångra.');const o=JSON.parse(undo.pop());songs[songs.indexOf(song)]=o;song=o;save();render()},
+ back(){const v=C().s[cur.r];if(v)change(()=>{C().s[cur.r]=v.replace(/(\d+|\D)$/,'')})}
+};
+document.addEventListener('click',e=>{
+ const k=e.target.closest('button[data-k]'),a=e.target.closest('button[data-a]');
+ if(k||a){if(e.detail)(k||a).blur();if(k)type(k.dataset.k);else{say('');A[a.dataset.a]()}return}
+ const g=e.target.closest('.b');if(!g)return;
+ document.activeElement.blur();lastKey=0;
+ cur.s=+g.dataset.s;cur.b=+g.dataset.b;const q=g.getBoundingClientRect(),n=B().cols.length,W=q.width;
+ cur.c=Math.max(0,Math.min(n-1,Math.floor((e.clientX-q.left-6)/((W-12)/n))));
+ cur.r=Math.max(0,Math.min(5,Math.round((e.clientY-q.top-26)/12)));render()});
+document.addEventListener('keydown',e=>{
+ if(!song)return;
+ if(e.target.matches('input,select'))return;
+ const k=e.key,mod=(e.ctrlKey||e.metaKey)&&!e.altKey;
+ if(e.target.matches('button')&&(k==='Enter'||k===' '))return;
+ if(mod){const l=k.toLowerCase();
+  if(l==='z')A.undo();else if(l==='c'){if(String(getSelection()))return;clip=copy(B());say('Takten kopierad.')}
+  else if(l==='v'&&clip)change(()=>{S().bars[cur.b]=copy(clip)});else return;
+  return e.preventDefault()}
+ if(k==='ArrowRight'||k===' ')step(1);else if(k==='ArrowLeft')step(-1);
+ else if(k==='ArrowUp'){lastKey=0;cur.r=Math.max(0,cur.r-1);render()}
+ else if(k==='ArrowDown'){lastKey=0;cur.r=Math.min(5,cur.r+1);render()}
+ else if(k==='Enter')A.addBar();else if(k==='Backspace')A.back();
+ else if(k==='Delete')change(()=>{C().s[cur.r]=''});
+ else if(k==='~'||(k==='Dead'&&e.code==='BracketRight'))type('~');
+ else if(/^[0-9hpbrx/\\]$/i.test(k))type(k.toLowerCase());
+ else if(k==='c')$('cname').select();else return;
+ e.preventDefault();if(k.startsWith('Arrow'))seen()});
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.id==='title'||t.id==='artist'){song[t.id]=t.value;save();if(t.id==='title')$('songs').selectedOptions[0].textContent=t.value||'Namnlös';document.title=[song.artist,song.title].filter(Boolean).join(' - ')||'Gitarrtabbar'}
+ else if(t.classList.contains('name')){song.secs[t.dataset.s].name=t.value;t.classList.toggle('empty',!t.value);save()}
+ else if(t.id==='cname'){const v=t.value.trim(),f=v&&fingOf(v[0].toUpperCase()+v.slice(1));$('cfing').value=f?showFing(f):''}});
+document.addEventListener('focusin',e=>{if(e.target.matches('#sheet input'))snap()});
+for(const id of ['cname','cfing'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();chord('strum')}else if(e.key==='Escape')e.target.blur()});
+$('sheet').addEventListener('keydown',e=>{if(e.target.matches('input')&&e.key==='Enter'){e.preventDefault();e.stopPropagation();e.target.blur()}});
+$('songs').onchange=e=>{song=songs.find(x=>x.id===e.target.value);undo=[];cur={s:0,b:0,c:0,r:5};e.target.blur();save();render()};
+$('tuning').onchange=e=>{e.target.blur();change(()=>{song.tuning=e.target.value});$('cname').value=$('cfing').value=''};
+$('capo').onchange=e=>{e.target.blur();change(()=>{song.capo=+e.target.value})};
+$('pattern').onchange=e=>e.target.blur();
+$('type').onchange=e=>{const t=e.target.value;e.target.blur();const o=B().cols,r=bar(t),n=r.cols.length;
+ // keep timing when switching between eighths and sixteenths
+ const f=TYPES[t].beat/TYPES[B().t].beat,scale=B().t[0]===t[0]&&(f===2||f===.5)?f:1;let lost=false;
+ o.forEach((c,i)=>{const j=i*scale;if(Number.isInteger(j)&&j<n)r.cols[j]=copy(c);else if(c.c||c.s.some(Boolean))lost=true});
+ if(lost&&!confirm('Alla toner får inte plats i den nya taktarten. Fortsätta?'))return render();
+ change(()=>{S().bars[cur.b]=r})};
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const d=JSON.parse(await f.text()),add=d.songs.map(clean);if(!add.length)throw Error('empty');
+  for(const x of add){if(songs.some(y=>y.id===x.id))x.id=newSong().id;songs.push(x)}
+  for(const k in d.patterns||{})if(typeof d.patterns[k]==='string'&&/^[Bb1-6-]+( [Bb1-6-]+)*$/.test(d.patterns[k]))pats[k]=d.patterns[k];
+  song=add[0];undo=[];cur={s:0,b:0,c:0,r:5};save();lists();render();say(`${add.length} låt(ar) importerade.`)}catch{say('Filen är inte en giltig export.')}};
+$('tuning').innerHTML=Object.keys(TUNINGS).map(k=>`<option>${k}</option>`).join('');
+$('capo').innerHTML=Array.from({length:13},(_,i)=>`<option value="${i}">${i||'–'}</option>`).join('');
+$('type').innerHTML=Object.keys(TYPES).map(k=>`<option value="${k}">${TYPES[k].label}</option>`).join('');
+$('clist').innerHTML=Object.keys(LIB).sort().map(k=>`<option value="${k}">`).join('');
+$('keys').innerHTML=[...'0123456789','hammer h','pull p','slide /','slide \\','bend b','release r','vibrato ~','dämpad x'].map(k=>{const [l,v]=k.includes(' ')?k.split(' '):[k,k];return `<button data-k="${v}"${l!==v?` title="${l}"`:''}>${v}</button>`}).join('')+'<button data-a="back">Sudda</button>';
+boot();
+</script>
+</body>
+</html>
