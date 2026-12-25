@@ -18,8 +18,7 @@ button{cursor:pointer;width:auto}button:disabled{cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .primary{background:var(--accent);color:var(--on);border-color:var(--accent);padding:9px 20px}
 #status{margin:0 0 16px;color:var(--muted)}#status:empty{display:none}
-.cals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
-.cals section{margin:0}
+#cal{max-width:560px}#cal p{margin:0 0 10px;color:var(--muted)}
 .nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.nav button{width:44px}
 .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
 .wd{font-size:.75rem;color:var(--muted)}
@@ -63,7 +62,7 @@ a{color:var(--accent)}
 <div id="result" hidden>
   <section><h2 id="listTitle"></h2><ol id="list"></ol></section>
   <p class="legend"><span><i class="end"></i>Sökt start- och slutdatum</span><span><i class="span"></i>Sökt period</span><span><i class="low"></i>Billigaste fjärdedelen</span><span><i class="sel"></i>Vald dag</span></p>
-  <div class="cals"><section id="calOut"></section><section id="calHome"></section></div>
+  <section id="cal"></section>
   <section id="pick" aria-live="polite"></section>
 </div>
 </main>
@@ -78,8 +77,8 @@ const nightsBetween = (a, b) => Math.round((date(b) - date(a)) / 864e5);
 const kr = n => Math.round(n).toLocaleString('sv-SE') + ' kr';
 const nice = s => date(s).toLocaleDateString('sv-SE', { weekday: 'short' }) + ' ' + s;
 const LEGS = {
-  out:  { from: 'GOT', to: 'ALC', title: 'Ner: Landvetter → Alicante', box: 'calOut' },
-  home: { from: 'ALC', to: 'GOT', title: 'Hem: Alicante → Landvetter', box: 'calHome' }
+  out:  { from: 'GOT', to: 'ALC', title: 'Ner: Landvetter → Alicante' },
+  home: { from: 'ALC', to: 'GOT', title: 'Hem: Alicante → Landvetter' }
 };
 let fares, range, limit, sel, month, searchId = 0;
 
@@ -125,9 +124,8 @@ $('form').onsubmit = async e => {
     limit[leg] = p[Math.max(0, Math.ceil(p.length / 4) - 1)];
   }
   sel = { out: null, home: null };
-  month = { out: from.slice(0, 7), home: from.slice(0, 7) };
   const best = trips()[0];
-  if (best) month = { out: best.out.slice(0, 7), home: best.home.slice(0, 7) };
+  month = (best ? best.out : from).slice(0, 7);
   $('status').textContent = '';
   $('result').hidden = false;
   render();
@@ -139,59 +137,61 @@ function trips() {
     if (!both && sel.out && sel.out !== out) continue;
     for (let n = range.min; n <= range.max; n++) {
       const home = addDays(out, n), b = fares.home.get(home);
-      if (b && (both || !sel.home || sel.home === home)) all.push({ out, home, n, sum: a.price + b.price });
+      if (b) all.push({ out, home, n, sum: a.price + b.price });
     }
   }
   return all.sort((x, y) => x.sum - y.sum || x.out.localeCompare(y.out));
 }
 
-function choose(out, home) {
-  sel = { out, home };
-  if (out) month.out = out.slice(0, 7);
-  if (home) month.home = home.slice(0, 7);
-  render();
-}
-
 function render() {
   const best = trips().slice(0, 10);
-  $('listTitle').textContent = !sel.out !== !sel.home ? 'Billigaste resorna med din valda dag' : 'Billigaste resorna';
+  $('listTitle').textContent = sel.out && !sel.home ? 'Billigaste resorna med din valda dag' : 'Billigaste resorna';
   $('list').replaceChildren(...best.map(t => {
     const li = document.createElement('li'), b = document.createElement('button');
     b.innerHTML = `<span><span class="nowrap">${nice(t.out)} –</span> <span class="nowrap">${nice(t.home)}</span><small>${t.n} ${t.n === 1 ? 'natt' : 'nätter'} · ner ${kr(fares.out.get(t.out).price)}, hem ${kr(fares.home.get(t.home).price)}</small></span><b>${kr(t.sum)}</b>`;
     const open = sel.out === t.out && sel.home === t.home;
     b.setAttribute('aria-expanded', open);
-    b.onclick = () => open ? choose(null, null) : choose(t.out, t.home);
+    b.onclick = () => { sel = open ? {} : { out: t.out, home: t.home }; month = t.out.slice(0, 7); render(); };
     li.append(b);
     if (open) li.insertAdjacentHTML('beforeend', '<div class="detail"></div>');
     return li;
   }));
   if (!best.length) $('list').textContent = 'Inga resor matchar reslängden. Öka flexibiliteten eller datumspannet.';
-  for (const leg in LEGS) calendar(leg);
+  calendar();
   summary();
 }
 
-function calendar(leg) {
-  const box = $(LEGS[leg].box), m = month[leg], first = date(m + '-01');
-  box.innerHTML = `<h2>${LEGS[leg].title}</h2><div class="nav"><button aria-label="Föregående månad">‹</button><strong>${first.toLocaleDateString('sv-SE', { month: 'long', year: 'numeric' })}</strong><button aria-label="Nästa månad">›</button></div><div class="grid">${['må', 'ti', 'on', 'to', 'fr', 'lö', 'sö'].map(d => `<span class="wd">${d}</span>`).join('')}</div>`;
+// First tap picks the day down, second tap the day home, a third starts over.
+function calendar() {
+  const leg = sel.out && !sel.home ? 'home' : 'out';
+  const [title, hint] = leg === 'home' ? ['Välj dag hem', `Priserna gäller Alicante → Landvetter. Ner ${nice(sel.out)}, tryck på dagen igen för att ändra.`]
+    : sel.home ? ['Resan är vald', 'Tryck på en ny dag ner för att börja om. Priserna gäller Landvetter → Alicante.']
+    : ['Välj dag ner', 'Priserna gäller Landvetter → Alicante.'];
+  const box = $('cal'), m = month, first = date(m + '-01');
+  box.innerHTML = `<h2>${title}</h2><p>${hint}</p><div class="nav"><button aria-label="Föregående månad">‹</button><strong>${first.toLocaleDateString('sv-SE', { month: 'long', year: 'numeric' })}</strong><button aria-label="Nästa månad">›</button></div><div class="grid">${['må', 'ti', 'on', 'to', 'fr', 'lö', 'sö'].map(d => `<span class="wd">${d}</span>`).join('')}</div>`;
   const [prev, next] = box.querySelectorAll('button');
   prev.disabled = m <= range.from.slice(0, 7);
   next.disabled = m >= range.to.slice(0, 7);
-  prev.onclick = () => { month[leg] = addMonths(m, -1); calendar(leg); };
-  next.onclick = () => { month[leg] = addMonths(m, 1); calendar(leg); };
+  prev.onclick = () => { month = addMonths(m, -1); calendar(); };
+  next.onclick = () => { month = addMonths(m, 1); calendar(); };
   const grid = box.querySelector('.grid');
   for (let d = m + '-01'; d.startsWith(m); d = addDays(d, 1)) {
-    const f = fares[leg].get(d), b = document.createElement('button');
-    b.className = 'day' + (d >= range.from && d <= range.to ? ' span' : '') + (d === range.from || d === range.to ? ' end' : '') + (f && f.price <= limit[leg] ? ' low' : '');
+    const chosen = d === sel.out ? 'out' : d === sel.home ? 'home' : null;
+    const f = fares[chosen || leg].get(d), b = document.createElement('button');
+    b.className = 'day' + (d >= range.from && d <= range.to ? ' span' : '') + (d === range.from || d === range.to ? ' end' : '') + (f && f.price <= limit[chosen || leg] ? ' low' : '');
     b.innerHTML = `${+d.slice(8)}<small>${f ? Math.round(f.price) : '–'}</small>`;
     b.setAttribute('aria-label', nice(d) + (f ? ', ' + kr(f.price) : ', inget flyg'));
     if (d.endsWith('-01')) b.style.gridColumnStart = (first.getDay() + 6) % 7 + 1;
     // A return on or before the chosen departure is not a trip.
-    b.disabled = !f || (leg === 'home' && sel.out && d <= sel.out);
-    b.setAttribute('aria-pressed', sel[leg] === d);
+    b.disabled = !f || (leg === 'home' && d < sel.out);
+    b.setAttribute('aria-pressed', !!chosen);
     b.onclick = () => {
-      const s = { ...sel, [leg]: sel[leg] === d ? null : d };
-      if (s.out && s.home && s.home <= s.out) s.home = null;
-      choose(s.out, s.home);
+      const top = box.getBoundingClientRect().top;
+      sel = leg === 'out' ? (fares.out.has(d) ? { out: d } : {}) : d === sel.out ? {} : { out: sel.out, home: d };
+      render();
+      // The list above changes height; keep the calendar still under the finger.
+      scrollBy(0, box.getBoundingClientRect().top - top);
+      box.querySelectorAll('.day')[+d.slice(8) - 1].focus({ preventScroll: true });
     };
     grid.append(b);
   }
@@ -213,7 +213,7 @@ function legDetail(leg, day, flights) {
 
 async function summary() {
   const { out, home } = sel;
-  if (!out || !home) { $('pick').textContent = 'Välj en dag ner och en dag hem i kalendrarna, eller ett förslag i listan.'; return; }
+  if (!out || !home) { $('pick').textContent = 'Välj en dag ner och en dag hem i kalendern, eller ett förslag i listan.'; return; }
   $('pick').innerHTML = '<div class="detail"></div>';
   const chosen = sel, n = nightsBetween(out, home), sum = fares.out.get(out).price + fares.home.get(home).price;
   const q = new URLSearchParams({ adults: 1, teens: 0, children: 0, infants: 0, dateOut: out, dateIn: home, isConnectedFlight: false, isReturn: true, discount: 0, originIata: 'GOT', destinationIata: 'ALC' });
