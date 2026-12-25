@@ -28,10 +28,13 @@ button{cursor:pointer;width:auto}button:disabled{cursor:default}
 .day:disabled{background:none;color:var(--muted);opacity:.6}
 .low{background:var(--low)}
 .day[aria-pressed=true]{background:var(--accent);color:var(--on)}
-#pick{margin-top:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+#pick{margin-top:16px}
+.detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px 20px}
+#list .detail{padding:12px 10px 16px}
+.detail h3{font-size:.875rem;margin:0;color:var(--muted);font-weight:600}
 #list{list-style:none;margin:0;padding:0}
 #list button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;margin-top:6px}
-#list [aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#list [aria-expanded=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 #list small{color:var(--muted);display:block}
 #list b{white-space:nowrap}
 a{color:var(--accent)}
@@ -77,7 +80,7 @@ async function loadMonth(leg, m) {
   if (!Array.isArray(data.outbound?.fares)) throw new Error('Oväntat svar från Ryanair');
   return data.outbound.fares.filter(f => f.price && !f.soldOut && !f.unavailable).map(f => {
     if (f.price.currencyCode !== 'SEK') throw new Error('Priset kom i ' + f.price.currencyCode + ', inte SEK');
-    return [f.day, { price: f.price.value, time: (f.departureDate || '').slice(11, 16) }];
+    return [f.day, { price: f.price.value, dep: f.departureDate, arr: f.arrivalDate }];
   });
 }
 
@@ -85,6 +88,7 @@ $('form').onsubmit = async e => {
   e.preventDefault();
   const from = $('from').value, to = $('to').value, nights = +$('nights').value, flex = +$('flex').value;
   $('result').hidden = true;
+  sel = {};
   const id = ++searchId;
   if (nightsBetween(from, to) < Math.max(1, nights - flex)) { $('status').textContent = 'Datumspannet är kortare än resan.'; return; }
   if (nightsBetween(from, to) > 366) { $('status').textContent = 'Välj ett datumspann på högst ett år.'; return; }
@@ -144,9 +148,11 @@ function render() {
   $('list').replaceChildren(...best.map(t => {
     const li = document.createElement('li'), b = document.createElement('button');
     b.innerHTML = `<span>${nice(t.out)} – ${nice(t.home)}<small>${t.n} ${t.n === 1 ? 'natt' : 'nätter'} · ner ${kr(fares.out.get(t.out).price)}, hem ${kr(fares.home.get(t.home).price)}</small></span><b>${kr(t.sum)}</b>`;
-    b.setAttribute('aria-pressed', sel.out === t.out && sel.home === t.home);
-    b.onclick = () => choose(t.out, t.home);
+    const open = sel.out === t.out && sel.home === t.home;
+    b.setAttribute('aria-expanded', open);
+    b.onclick = () => open ? choose(null, null) : choose(t.out, t.home);
     li.append(b);
+    if (open) li.insertAdjacentHTML('beforeend', '<div class="detail"></div>');
     return li;
   }));
   if (!best.length) $('list').textContent = 'Inga resor matchar reslängden. Öka flexibiliteten eller datumspannet.';
@@ -181,12 +187,34 @@ function calendar(leg) {
   }
 }
 
-function summary() {
+const schedules = {};
+// Flight numbers are not in the fare data. They are optional, so a failed lookup only leaves them out.
+function schedule(leg, day) {
+  const url = `https://www.ryanair.com/api/timtbl/3/schedules/${LEGS[leg].from}/${LEGS[leg].to}/years/${+day.slice(0, 4)}/months/${+day.slice(5, 7)}`;
+  schedules[url] ??= fetch(url).then(r => r.ok ? r.json() : Promise.reject()).catch(() => { delete schedules[url]; return {}; });
+  return schedules[url].then(m => m.days?.find(d => d.day === +day.slice(8))?.flights || []);
+}
+
+function legDetail(leg, day, flights) {
+  const f = fares[leg].get(day), dep = f.dep.slice(11, 16), arr = f.arr.slice(11, 16);
+  // Sweden and Spain share time zone, so local times can be subtracted directly.
+  const min = Math.round((Date.parse(f.arr + 'Z') - Date.parse(f.dep + 'Z')) / 6e4);
+  const flight = flights.find(x => x.departureTime === dep), others = flights.filter(x => x !== flight);
+  return `<div><h3>${LEGS[leg].title}</h3>${nice(day)}<br><strong>${dep}–${arr}</strong>${f.arr.slice(0, 10) > day ? ' (+1 dag)' : ''}<br>${Math.floor(min / 60)} h ${min % 60} min, direkt${flight ? ` · ${flight.carrierCode} ${flight.number}` : ''}<br>${kr(f.price)}${flight && others.length ? `<br><small>Fler avgångar samma dag: ${others.map(x => `${x.departureTime}–${x.arrivalTime}`).join(', ')}</small>` : ''}</div>`;
+}
+
+async function summary() {
   const { out, home } = sel;
   if (!out || !home) { $('pick').textContent = 'Välj en dag ner och en dag hem i kalendrarna, eller ett förslag i listan.'; return; }
-  const a = fares.out.get(out), b = fares.home.get(home), n = nightsBetween(out, home);
+  $('pick').innerHTML = '<div class="detail"></div>';
+  const chosen = sel, n = nightsBetween(out, home), sum = fares.out.get(out).price + fares.home.get(home).price;
   const q = new URLSearchParams({ adults: 1, teens: 0, children: 0, infants: 0, dateOut: out, dateIn: home, isConnectedFlight: false, isReturn: true, discount: 0, originIata: 'GOT', destinationIata: 'ALC' });
-  $('pick').innerHTML = `<div>Ner ${nice(out)} ${a.time} · ${kr(a.price)}<br>Hem ${nice(home)} ${b.time} · ${kr(b.price)}<br><strong>${kr(a.price + b.price)}</strong> per vuxen, ${n} ${n === 1 ? 'natt' : 'nätter'}</div><a href="https://www.ryanair.com/se/sv/trip/flights/select?${q}" target="_blank" rel="noopener">Öppna hos Ryanair</a>`;
+  const show = (a, b) => document.querySelectorAll('.detail').forEach(el => {
+    el.innerHTML = `${legDetail('out', out, a)}${legDetail('home', home, b)}<div><strong>${kr(sum)}</strong> per vuxen, ${n} ${n === 1 ? 'natt' : 'nätter'}<br><a href="https://www.ryanair.com/se/sv/trip/flights/select?${q}" target="_blank" rel="noopener">Öppna hos Ryanair</a></div>`;
+  });
+  show([], []);
+  const flights = await Promise.all([schedule('out', out), schedule('home', home)]);
+  if (sel === chosen) show(...flights);
 }
 
 const today = iso(new Date());
