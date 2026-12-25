@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Landvetter – Alicante: billigaste dagarna</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f5f7fa,#11161d);--card:light-dark(#fff,#1a212b);--text:light-dark(#17202b,#e8edf3);--muted:light-dark(#5b6675,#9aa7b6);--line:light-dark(#d9dfe7,#313c4a);--accent:light-dark(#0b57a4,#7db8f5);--on:light-dark(#fff,#10151b);--low:light-dark(#cdeeda,#1d4b33)}
+:root{color-scheme:light dark;--bg:light-dark(#f5f7fa,#11161d);--card:light-dark(#fff,#1a212b);--text:light-dark(#17202b,#e8edf3);--muted:light-dark(#5b6675,#9aa7b6);--line:light-dark(#d9dfe7,#313c4a);--accent:light-dark(#0b57a4,#7db8f5);--on:light-dark(#fff,#10151b);--span:light-dark(#dce9f8,#22364d);--low:light-dark(#cdeeda,#1d4b33)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
 main{max-width:980px;margin:auto;padding:20px 16px 48px}
 h1{font-size:1.5rem;margin:0 0 16px}h2{font-size:1.1rem;margin:0 0 10px}
 section,form{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
 form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
-label{display:grid;gap:4px;font-size:.875rem;color:var(--muted);flex:1 1 130px}
+label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;font-size:.875rem;color:var(--muted);flex:1 1 130px;min-width:0}
 input,select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:9px;min-height:44px;min-width:0;width:100%}
 button{cursor:pointer;width:auto}button:disabled{cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -26,6 +26,15 @@ button{cursor:pointer;width:auto}button:disabled{cursor:default}
 .day{width:100%;min-height:52px;padding:3px 0;border-color:transparent;line-height:1.25;font-variant-numeric:tabular-nums}
 .day small{display:block;font-size:.75rem}
 .day:disabled{background:none;color:var(--muted);opacity:.6}
+.date{position:relative;display:block}
+/* Browsers format date fields by their own locale, so the ISO date is drawn on top. */
+.date input{color:transparent}.date input::-webkit-datetime-edit{opacity:0}
+.date span{position:absolute;left:11px;top:0;bottom:0;display:flex;align-items:center;color:var(--text);pointer-events:none}
+.span,.day.span:disabled{background:var(--span)}
+.day.end{border:3px solid var(--accent);font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.875rem;color:var(--muted);margin:0 0 12px}
+.legend i{display:inline-block;width:16px;height:16px;border-radius:4px;margin-right:6px;vertical-align:-3px}
+.legend .end{border:3px solid var(--accent)}.legend .sel{background:var(--accent)}
 .low{background:var(--low)}
 .day[aria-pressed=true]{background:var(--accent);color:var(--on)}
 #pick{margin-top:16px}
@@ -36,7 +45,7 @@ button{cursor:pointer;width:auto}button:disabled{cursor:default}
 #list button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;margin-top:6px}
 #list [aria-expanded=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 #list small{color:var(--muted);display:block}
-#list b{white-space:nowrap}
+#list b,.nowrap{white-space:nowrap}
 a{color:var(--accent)}
 </style>
 </head>
@@ -44,8 +53,8 @@ a{color:var(--accent)}
 <main>
 <h1>Landvetter – Alicante med Ryanair</h1>
 <form id="form">
-  <label>Tidigast ner<input type="date" id="from" required></label>
-  <label>Senast hem<input type="date" id="to" required></label>
+  <label>Tidigast ner<span class="date"><input type="date" id="from" required><span aria-hidden="true"></span></span></label>
+  <label>Senast hem<span class="date"><input type="date" id="to" required><span aria-hidden="true"></span></span></label>
   <label>Antal nätter<input type="number" id="nights" min="1" max="90" value="7" required></label>
   <label>Flexibilitet<select id="flex"><option value="0">Exakt</option><option value="1">± 1 natt</option><option value="2" selected>± 2 nätter</option><option value="3">± 3 nätter</option></select></label>
   <button class="primary">Sök</button>
@@ -53,6 +62,7 @@ a{color:var(--accent)}
 <p id="status" role="status"></p>
 <div id="result" hidden>
   <section><h2 id="listTitle"></h2><ol id="list"></ol></section>
+  <p class="legend"><span><i class="end"></i>Sökt start- och slutdatum</span><span><i class="span"></i>Sökt period</span><span><i class="low"></i>Billigaste fjärdedelen</span><span><i class="sel"></i>Vald dag</span></p>
   <div class="cals"><section id="calOut"></section><section id="calHome"></section></div>
   <section id="pick" aria-live="polite"></section>
 </div>
@@ -66,7 +76,7 @@ const addDays = (s, n) => { const d = date(s); d.setDate(d.getDate() + n); retur
 const addMonths = (m, n) => { const d = date(m + '-01'); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
 const nightsBetween = (a, b) => Math.round((date(b) - date(a)) / 864e5);
 const kr = n => Math.round(n).toLocaleString('sv-SE') + ' kr';
-const nice = s => date(s).toLocaleDateString('sv-SE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const nice = s => date(s).toLocaleDateString('sv-SE', { weekday: 'short' }) + ' ' + s;
 const LEGS = {
   out:  { from: 'GOT', to: 'ALC', title: 'Ner: Landvetter → Alicante', box: 'calOut' },
   home: { from: 'ALC', to: 'GOT', title: 'Hem: Alicante → Landvetter', box: 'calHome' }
@@ -147,7 +157,7 @@ function render() {
   $('listTitle').textContent = !sel.out !== !sel.home ? 'Billigaste resorna med din valda dag' : 'Billigaste resorna';
   $('list').replaceChildren(...best.map(t => {
     const li = document.createElement('li'), b = document.createElement('button');
-    b.innerHTML = `<span>${nice(t.out)} – ${nice(t.home)}<small>${t.n} ${t.n === 1 ? 'natt' : 'nätter'} · ner ${kr(fares.out.get(t.out).price)}, hem ${kr(fares.home.get(t.home).price)}</small></span><b>${kr(t.sum)}</b>`;
+    b.innerHTML = `<span><span class="nowrap">${nice(t.out)} –</span> <span class="nowrap">${nice(t.home)}</span><small>${t.n} ${t.n === 1 ? 'natt' : 'nätter'} · ner ${kr(fares.out.get(t.out).price)}, hem ${kr(fares.home.get(t.home).price)}</small></span><b>${kr(t.sum)}</b>`;
     const open = sel.out === t.out && sel.home === t.home;
     b.setAttribute('aria-expanded', open);
     b.onclick = () => open ? choose(null, null) : choose(t.out, t.home);
@@ -171,7 +181,7 @@ function calendar(leg) {
   const grid = box.querySelector('.grid');
   for (let d = m + '-01'; d.startsWith(m); d = addDays(d, 1)) {
     const f = fares[leg].get(d), b = document.createElement('button');
-    b.className = 'day' + (f && f.price <= limit[leg] ? ' low' : '');
+    b.className = 'day' + (d >= range.from && d <= range.to ? ' span' : '') + (d === range.from || d === range.to ? ' end' : '') + (f && f.price <= limit[leg] ? ' low' : '');
     b.innerHTML = `${+d.slice(8)}<small>${f ? Math.round(f.price) : '–'}</small>`;
     b.setAttribute('aria-label', nice(d) + (f ? ', ' + kr(f.price) : ', inget flyg'));
     if (d.endsWith('-01')) b.style.gridColumnStart = (first.getDay() + 6) % 7 + 1;
@@ -187,12 +197,10 @@ function calendar(leg) {
   }
 }
 
-const schedules = {};
 // Flight numbers are not in the fare data. They are optional, so a failed lookup only leaves them out.
 function schedule(leg, day) {
   const url = `https://www.ryanair.com/api/timtbl/3/schedules/${LEGS[leg].from}/${LEGS[leg].to}/years/${+day.slice(0, 4)}/months/${+day.slice(5, 7)}`;
-  schedules[url] ??= fetch(url).then(r => r.ok ? r.json() : Promise.reject()).catch(() => { delete schedules[url]; return {}; });
-  return schedules[url].then(m => m.days?.find(d => d.day === +day.slice(8))?.flights || []);
+  return fetch(url).then(r => r.json()).then(m => m.days.find(d => d.day === +day.slice(8)).flights).catch(() => []);
 }
 
 function legDetail(leg, day, flights) {
@@ -221,7 +229,12 @@ const today = iso(new Date());
 $('from').min = $('to').min = today;
 $('from').value = addDays(today, 1);
 $('to').value = addDays(today, 90);
-$('from').onchange = () => { $('to').min = $('from').value || today; };
+const showDates = () => {
+  $('to').min = $('from').value || today;
+  for (const id of ['from', 'to']) $(id).nextElementSibling.textContent = $(id).value || 'åååå-mm-dd';
+};
+$('from').oninput = $('to').oninput = showDates;
+showDates();
 </script>
 </body>
 </html>
