@@ -83,10 +83,16 @@ const LEGS = {
 };
 let fares, range, limit, sel, month, searchId = 0;
 
-async function loadMonth(leg, m) {
-  const r = await fetch(`https://www.ryanair.com/api/farfnd/v4/oneWayFares/${LEGS[leg].from}/${LEGS[leg].to}/cheapestPerDay?outboundMonthOfDate=${m}-01&currency=SEK`);
+// The response ends up in innerHTML, so no string from it may open a tag.
+const parse = text => JSON.parse(text, (key, value) => typeof value === 'string' ? value.replaceAll('<', '') : value);
+async function getJson(url) {
+  const r = await fetch(url);
   if (!r.ok) throw new Error('Ryanair svarade ' + r.status);
-  const data = await r.json();
+  return parse(await r.text());
+}
+
+async function loadMonth(leg, m) {
+  const data = await getJson(`https://www.ryanair.com/api/farfnd/v4/oneWayFares/${LEGS[leg].from}/${LEGS[leg].to}/cheapestPerDay?outboundMonthOfDate=${m}-01&currency=SEK`);
   if (!Array.isArray(data.outbound?.fares)) throw new Error('Oväntat svar från Ryanair');
   return data.outbound.fares.filter(f => f.price && !f.soldOut && !f.unavailable).map(f => {
     if (f.price.currencyCode !== 'SEK') throw new Error('Priset kom i ' + f.price.currencyCode + ', inte SEK');
@@ -124,7 +130,6 @@ $('form').onsubmit = async e => {
     const p = [...fares[leg].values()].map(f => f.price).sort((a, b) => a - b);
     limit[leg] = p[Math.max(0, Math.ceil(p.length / 4) - 1)];
   }
-  sel = { out: null, home: null };
   const best = trips()[0];
   month = (best ? best.out : from).slice(0, 7);
   $('status').textContent = '';
@@ -201,7 +206,7 @@ function calendar() {
 // Flight numbers are not in the fare data. They are optional, so a failed lookup only leaves them out.
 function schedule(leg, day) {
   const url = `https://www.ryanair.com/api/timtbl/3/schedules/${LEGS[leg].from}/${LEGS[leg].to}/years/${+day.slice(0, 4)}/months/${+day.slice(5, 7)}`;
-  return fetch(url).then(r => r.json()).then(m => m.days.find(d => d.day === +day.slice(8)).flights).catch(() => []);
+  return getJson(url).then(m => m.days.find(d => d.day === +day.slice(8)).flights).catch(() => []);
 }
 
 function legDetail(leg, day, flights) {
@@ -227,7 +232,7 @@ async function summary() {
 }
 
 const today = iso(new Date());
-$('from').min = $('to').min = today;
+$('from').min = today;
 $('from').value = addDays(today, 1);
 $('to').value = addDays(today, 90);
 const showDates = () => {

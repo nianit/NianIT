@@ -14,10 +14,12 @@ sel = {};
 const list = () => trips().map(t => [t.out, t.home, t.sum].join(' ')).join('|');
 result = [list()];
 sel = { out: '2027-03-29' };
-result.push(list());`, context);
+result.push(list());
+result.push(parse('{"day":"2027-03-05\\\\u003cimg src=x>"}').day);`, context);
 // Spans the switch to summer time; 9 April is cheapest but outside the trip length.
 assert.deepStrictEqual([...context.result], [
   '2027-03-27 2027-03-30 190|2027-03-29 2027-04-01 250',
-  '2027-03-29 2027-04-01 250'
+  '2027-03-29 2027-04-01 250',
+  '2027-03-05img src=x>'
 ]);
 console.log('ok');
