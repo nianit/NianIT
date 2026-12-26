@@ -56,6 +56,7 @@ a{color:var(--accent)}
   <label>Senast hem<span class="date"><input type="date" id="to" required><span aria-hidden="true"></span></span></label>
   <label>Antal nätter<input type="number" id="nights" min="1" max="90" value="7" required></label>
   <label>Flexibilitet<select id="flex"><option value="0">Exakt</option><option value="1">± 1 natt</option><option value="2" selected>± 2 nätter</option><option value="3">± 3 nätter</option></select></label>
+  <label>Antal resenärer<input type="number" id="pax" min="1" max="25" value="1" required></label>
   <button class="primary">Sök</button>
 </form>
 <p id="status" role="status"></p>
@@ -116,7 +117,7 @@ $('form').onsubmit = async e => {
     if (id === searchId) $('status').textContent = 'Kunde inte hämta priser: ' + err.message;
     return;
   }
-  range = { from, to, min: Math.max(1, nights - flex), max: nights + flex };
+  range = { from, to, min: Math.max(1, nights - flex), max: nights + flex, pax: +$('pax').value };
   // The cheapest quarter of the days in each direction is highlighted.
   limit = {};
   for (const leg in LEGS) {
@@ -148,7 +149,7 @@ function render() {
   $('listTitle').textContent = sel.out && !sel.home ? 'Billigaste resorna med din valda dag' : 'Billigaste resorna';
   $('list').replaceChildren(...best.map(t => {
     const li = document.createElement('li'), b = document.createElement('button');
-    b.innerHTML = `<span><span class="nowrap">${nice(t.out)} –</span> <span class="nowrap">${nice(t.home)}</span><small>${t.n} ${t.n === 1 ? 'natt' : 'nätter'} · ner ${kr(fares.out.get(t.out).price)}, hem ${kr(fares.home.get(t.home).price)}</small></span><b>${kr(t.sum)}</b>`;
+    b.innerHTML = `<span><span class="nowrap">${nice(t.out)} –</span> <span class="nowrap">${nice(t.home)}</span><small>${t.n} ${t.n === 1 ? 'natt' : 'nätter'} · ner ${kr(fares.out.get(t.out).price)}, hem ${kr(fares.home.get(t.home).price)}${range.pax > 1 ? ' per person' : ''}</small></span><b>${kr(t.sum * range.pax)}</b>`;
     const open = sel.out === t.out && sel.home === t.home;
     b.setAttribute('aria-expanded', open);
     b.onclick = () => { sel = open ? {} : { out: t.out, home: t.home }; month = t.out.slice(0, 7); render(); };
@@ -164,9 +165,9 @@ function render() {
 // First tap picks the day down, second tap the day home, a third starts over.
 function calendar() {
   const leg = sel.out && !sel.home ? 'home' : 'out';
-  const [title, hint] = leg === 'home' ? ['Välj dag hem', `Priserna gäller Alicante → Landvetter. Ner ${nice(sel.out)}, tryck på dagen igen för att ändra.`]
-    : sel.home ? ['Resan är vald', 'Tryck på en ny dag ner för att börja om. Priserna gäller Landvetter → Alicante.']
-    : ['Välj dag ner', 'Priserna gäller Landvetter → Alicante.'];
+  const [title, hint] = leg === 'home' ? ['Välj dag hem', `Pris per person Alicante → Landvetter. Ner ${nice(sel.out)}, tryck på dagen igen för att ändra.`]
+    : sel.home ? ['Resan är vald', 'Tryck på en ny dag ner för att börja om. Pris per person Landvetter → Alicante.']
+    : ['Välj dag ner', 'Pris per person Landvetter → Alicante.'];
   const box = $('cal'), m = month, first = date(m + '-01');
   box.innerHTML = `<h2>${title}</h2><p>${hint}</p><div class="nav"><button aria-label="Föregående månad">‹</button><strong>${first.toLocaleDateString('sv-SE', { month: 'long', year: 'numeric' })}</strong><button aria-label="Nästa månad">›</button></div><div class="grid">${['må', 'ti', 'on', 'to', 'fr', 'lö', 'sö'].map(d => `<span class="wd">${d}</span>`).join('')}</div>`;
   const [prev, next] = box.querySelectorAll('button');
@@ -208,7 +209,7 @@ function legDetail(leg, day, flights) {
   // Sweden and Spain share time zone, so local times can be subtracted directly.
   const min = Math.round((Date.parse(f.arr + 'Z') - Date.parse(f.dep + 'Z')) / 6e4);
   const flight = flights.find(x => x.departureTime === dep), others = flights.filter(x => x !== flight);
-  return `<div><h3>${LEGS[leg].title}</h3>${nice(day)}<br><strong>${dep}–${arr}</strong>${f.arr.slice(0, 10) > day ? ' (+1 dag)' : ''}<br>${Math.floor(min / 60)} h ${min % 60} min, direkt${flight ? ` · ${flight.carrierCode} ${flight.number}` : ''}<br>${kr(f.price)}${flight && others.length ? `<br><small>Fler avgångar samma dag: ${others.map(x => `${x.departureTime}–${x.arrivalTime}`).join(', ')}</small>` : ''}</div>`;
+  return `<div><h3>${LEGS[leg].title}</h3>${nice(day)}<br><strong>${dep}–${arr}</strong>${f.arr.slice(0, 10) > day ? ' (+1 dag)' : ''}<br>${Math.floor(min / 60)} h ${min % 60} min, direkt${flight ? ` · ${flight.carrierCode} ${flight.number}` : ''}<br>${kr(f.price)}${range.pax > 1 ? ' per person' : ''}${flight && others.length ? `<br><small>Fler avgångar samma dag: ${others.map(x => `${x.departureTime}–${x.arrivalTime}`).join(', ')}</small>` : ''}</div>`;
 }
 
 async function summary() {
@@ -216,9 +217,9 @@ async function summary() {
   if (!out || !home) { $('pick').textContent = 'Välj en dag ner och en dag hem i kalendern, eller ett förslag i listan.'; return; }
   $('pick').innerHTML = '<div class="detail"></div>';
   const chosen = sel, n = nightsBetween(out, home), sum = fares.out.get(out).price + fares.home.get(home).price;
-  const q = new URLSearchParams({ adults: 1, teens: 0, children: 0, infants: 0, dateOut: out, dateIn: home, isConnectedFlight: false, isReturn: true, discount: 0, originIata: 'GOT', destinationIata: 'ALC' });
+  const q = new URLSearchParams({ adults: range.pax, teens: 0, children: 0, infants: 0, dateOut: out, dateIn: home, isConnectedFlight: false, isReturn: true, discount: 0, originIata: 'GOT', destinationIata: 'ALC' });
   const show = (a, b) => document.querySelectorAll('.detail').forEach(el => {
-    el.innerHTML = `${legDetail('out', out, a)}${legDetail('home', home, b)}<div><strong>${kr(sum)}</strong> per vuxen, ${n} ${n === 1 ? 'natt' : 'nätter'}<br><a href="https://www.ryanair.com/se/sv/trip/flights/select?${q}" target="_blank" rel="noopener">Öppna hos Ryanair</a></div>`;
+    el.innerHTML = `${legDetail('out', out, a)}${legDetail('home', home, b)}<div><strong>${kr(sum * range.pax)}</strong> för ${range.pax} ${range.pax === 1 ? 'resenär' : 'resenärer'}, ${n} ${n === 1 ? 'natt' : 'nätter'}<br>${range.pax > 1 ? `${kr(sum)} per person. Kan bli dyrare om de billigaste platserna inte räcker till alla.<br>` : ''}<a href="https://www.ryanair.com/se/sv/trip/flights/select?${q}" target="_blank" rel="noopener">Öppna hos Ryanair</a></div>`;
   });
   show([], []);
   const flights = await Promise.all([schedule('out', out), schedule('home', home)]);
